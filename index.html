@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트 이미지 일괄 크롭 툴</title>
+    <!-- JSZip 라이브러리 (일괄 다운로드용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #4f46e5;
+            --primary-hover: #4338ca;
+            --success-color: #10b981;
+            --success-hover: #059669;
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --border-color: #e2e8f0;
+            --text-color: #0f172a;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 40px 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .main-container {
+            width: 100%;
+            max-width: 1000px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .header {
+            text-align: center;
+        }
+
+        .header h1 {
+            margin: 0 0 8px 0;
+            font-size: 28px;
+            font-weight: 700;
+        }
+
+        .header p {
+            margin: 0;
+            color: #64748b;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 24px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border: 1px solid var(--border-color);
+        }
+
+        /* Dropzone Styling */
+        .drop-zone {
+            border: 2px dashed #a5b4fc;
+            border-radius: 8px;
+            padding: 32px;
+            text-align: center;
+            background-color: #f5f3ff;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: var(--primary-color);
+            background-color: #eef2ff;
+        }
+
+        .drop-zone-icon {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+
+        .drop-zone-text {
+            font-weight: 600;
+            color: var(--primary-color);
+            margin-bottom: 4px;
+        }
+
+        .drop-zone-hint {
+            font-size: 13px;
+            color: #64748b;
+        }
+
+        input[type="file"] { display: none; }
+
+        /* Control Panel */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .input-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .input-group input[type="number"] {
+            width: 70px;
+            padding: 6px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 14px;
+            text-align: center;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            font-size: 14px;
+            font-weight: 600;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: white;
+        }
+        .btn-primary:hover { background-color: var(--primary-hover); }
+
+        .btn-success {
+            background-color: var(--success-color);
+            color: white;
+        }
+        .btn-success:hover { background-color: var(--success-hover); }
+
+        .btn:disabled {
+            background-color: #cbd5e1;
+            cursor: not-allowed;
+        }
+
+        /* Results Gallery Grid */
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 16px;
+        }
+
+        .gallery-card {
+            background: #fff;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .canvas-container {
+            width: 100%;
+            height: 180px;
+            background-color: #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 8px;
+            box-sizing: border-box;
+        }
+
+        .canvas-container canvas {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .card-info {
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .file-name {
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .dimension-badge {
+            font-size: 11px;
+            color: #64748b;
+            background: #f1f5f9;
+            padding: 2px 6px;
+            border-radius: 4px;
+            width: fit-content;
+        }
+
+        .btn-single-dl {
+            width: 100%;
+            padding: 6px;
+            font-size: 12px;
+            background-color: #f1f5f9;
+            color: #334155;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .btn-single-dl:hover { background-color: #e2e8f0; }
+
+        /* Progress Bar */
+        .progress-bar-container {
+            width: 100%;
+            height: 6px;
+            background-color: #e2e8f0;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 12px;
+            display: none;
+        }
+
+        .progress-bar {
+            width: 0%;
+            height: 100%;
+            background-color: var(--primary-color);
+            transition: width 0.1s ease;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <div class="header">
+            <h1>이미지 여백 일괄 크롭</h1>
+            <p>여러 장의 이미지를 동시에 올려 검은 여백을 한 번에 정리하세요.</p>
+        </div>
+
+        <div class="card">
+            <!-- Dropzone -->
+            <div class="drop-zone" id="dropZone">
+                <div class="drop-zone-icon">📁</div>
+                <div class="drop-zone-text">이미지 파일들을 이 곳에 드래그하거나 클릭하세요</div>
+                <div class="drop-zone-hint">PNG, JPG, WEBP 형식 지원 (다중 선택 가능)</div>
+                <input type="file" id="fileInput" accept="image/*" multiple>
+            </div>
+
+            <!-- Controls -->
+            <div class="controls">
+                <div class="input-group">
+                    <label for="threshold">검은색 임계값 (0~255):</label>
+                    <input type="number" id="threshold" value="254" min="0" max="255">
+                </div>
+
+                <div class="button-group">
+                    <button id="processBtn" class="btn btn-primary" disabled>
+                        <span>✨</span> 일괄 크롭 실행
+                    </button>
+                    <button id="downloadAllBtn" class="btn btn-success" style="display: none;">
+                        <span>📦</span> 전체 ZIP 다운로드
+                    </button>
+                </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="progress-bar-container" id="progressContainer">
+                <div class="progress-bar" id="progressBar"></div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div class="card" id="resultsCard" style="display: none;">
+            <div class="results-header">
+                <h3 style="margin: 0;">처리 완료된 결과물 (<span id="resultCount">0</span>)</h3>
+            </div>
+            <div class="gallery-grid" id="galleryGrid"></div>
+        </div>
+    </div>
+
+    <script>
+        // DOM 요소 Reference
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const thresholdInput = document.getElementById('threshold');
+        const processBtn = document.getElementById('processBtn');
+        const downloadAllBtn = document.getElementById('downloadAllBtn');
+        const resultsCard = document.getElementById('resultsCard');
+        const galleryGrid = document.getElementById('galleryGrid');
+        const resultCount = document.getElementById('resultCount');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+
+        // 상태 데이터 변수
+        let loadedFiles = [];
+        let processedItems = [];
+
+        // Drag & Drop 이벤트
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                handleFiles(Array.from(e.dataTransfer.files));
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFiles(Array.from(e.target.files));
+            }
+        });
+
+        function handleFiles(files) {
+            const imageFiles = files.filter(f => f.type.startsWith('image/'));
+            if (imageFiles.length === 0) return;
+
+            loadedFiles = imageFiles;
+            dropZone.querySelector('.drop-zone-text').textContent = `${loadedFiles.length}개의 파일이 선택되었습니다.`;
+            processBtn.disabled = false;
+        }
+
+        // =====================================================================
+        // 기존 탐색 & 크롭 로직 함수
+        // =====================================================================
+        function findContentBoundaries(imageData, width, height, threshold) {
+            let minX = width, minY = height, maxX = 0, maxY = 0;
+            let found = false;
+
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    const idx = (y * width + x) * 4;
+                    const r = imageData.data[idx];
+                    const g = imageData.data[idx + 1];
+                    const b = imageData.data[idx + 2];
+                    const a = imageData.data[idx + 3];
+
+                    if (a > 0 && (r > threshold || g > threshold || b > threshold)) {
+                        if (x < minX) minX = x;
+                        if (y < minY) minY = y;
+                        if (x > maxX) maxX = x;
+                        if (y > maxY) maxY = y;
+                        found = true;
+                    }
+                }
+            }
+
+            if (!found) return null;
+
+            return {
+                x: minX,
+                y: minY,
+                width: maxX - minX + 1,
+                height: maxY - minY + 1
+            };
+        }
+
+        function cropImage(sourceCanvas, bounds) {
+            const resultCanvas = document.createElement('canvas');
+            resultCanvas.width = bounds.width;
+            resultCanvas.height = bounds.height;
+            const ctx = resultCanvas.getContext('2d');
+
+            ctx.drawImage(
+                sourceCanvas,
+                bounds.x, bounds.y, bounds.width, bounds.height,
+                0, 0, bounds.width, bounds.height
+            );
+
+            return resultCanvas;
+        }
+
+        // 단일 이미지 처리 워크플로우 (사용자가 작성한 로직 연동)
+        // 단일 이미지 처리 워크플로우 (올바른 2단계 크롭 순서)
+        function processSingleImage(file, threshold) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        // -------------------------------------------------------------
+                        // [STEP 1] 원본 이미지 로드 & 1차 크롭
+                        // -------------------------------------------------------------
+                        let canvas1 = document.createElement('canvas');
+                        canvas1.width = img.width;
+                        canvas1.height = img.height;
+                        let ctx1 = canvas1.getContext('2d');
+                        ctx1.drawImage(img, 0, 0);
+
+                        let imageData1 = ctx1.getImageData(0, 0, canvas1.width, canvas1.height);
+                        let bounds1 = findContentBoundaries(imageData1, canvas1.width, canvas1.height, threshold);
+
+                        // 만약 1차 감지 실패 시 원본 크기 유지
+                        if (!bounds1) {
+                            bounds1 = { x: 0, y: 0, width: img.width, height: img.height };
+                        }
+
+                        // 1차 잘라내기 수행
+                        let croppedCanvas1 = cropImage(canvas1, bounds1);
+
+                        // -------------------------------------------------------------
+                        // [STEP 2] 1차 잘라낸 결과물(croppedCanvas1)을 대상으로 2차 크롭
+                        // -------------------------------------------------------------
+                        let ctx2 = croppedCanvas1.getContext('2d');
+                        let imageData2 = ctx2.getImageData(0, 0, croppedCanvas1.width, croppedCanvas1.height);
+                        
+                        // 1차 잘라낸 이미지의 가로/세로 크기 기준으로 다시 경계 탐색
+                        let bounds2 = findContentBoundaries(imageData2, croppedCanvas1.width, croppedCanvas1.height, threshold);
+
+                        let finalCanvas;
+                        if (!bounds2) {
+                            // 2차 감지 실패 시 1차 크롭 결과 그대로 사용
+                            finalCanvas = croppedCanvas1;
+                        } else {
+                            // 2차 잘라내기 수행
+                            finalCanvas = cropImage(croppedCanvas1, bounds2);
+                        }
+
+                        resolve({
+                            fileName: file.name,
+                            canvas: finalCanvas
+                        });
+                    };
+                    img.onerror = reject;
+                    img.src = event.target.result;
+                };
+                reader.onerror = reject;
+            });
+        }
+
+        // =====================================================================
+        // 일괄 처리 프로세스 실행
+        // =====================================================================
+        processBtn.addEventListener('click', async () => {
+            if (loadedFiles.length === 0) return;
+
+            const threshold = parseInt(thresholdInput.value, 10);
+            processedItems = [];
+            galleryGrid.innerHTML = '';
+            resultsCard.style.display = 'block';
+            progressContainer.style.display = 'block';
+            processBtn.disabled = true;
+
+            const total = loadedFiles.length;
+
+            for (let i = 0; i < total; i++) {
+                try {
+                    const result = await processSingleImage(loadedFiles[i], threshold);
+                    processedItems.push(result);
+                    renderResultCard(result, i);
+                } catch (err) {
+                    console.error(`파일 처리 중 오류 발생 (${loadedFiles[i].name}):`, err);
+                }
+
+                // 프로그레스 바 갱신
+                const percent = Math.round(((i + 1) / total) * 100);
+                progressBar.style.width = `${percent}%`;
+            }
+
+            resultCount.textContent = processedItems.length;
+            processBtn.disabled = false;
+            downloadAllBtn.style.display = 'inline-flex';
+            setTimeout(() => { progressContainer.style.display = 'none'; }, 500);
+        });
+
+        // 갤러리에 크롭된 결과 카드 생성
+        function renderResultCard(item, index) {
+            const card = document.createElement('div');
+            card.className = 'gallery-card';
+
+            const canvasBox = document.createElement('div');
+            canvasBox.className = 'canvas-container';
+            canvasBox.appendChild(item.canvas);
+
+            const cardInfo = document.createElement('div');
+            cardInfo.className = 'card-info';
+
+            const fileName = document.createElement('div');
+            fileName.className = 'file-name';
+            fileName.textContent = item.fileName;
+
+            const dimBadge = document.createElement('div');
+            dimBadge.className = 'dimension-badge';
+            dimBadge.textContent = `${item.canvas.width} × ${item.canvas.height}px`;
+
+            const dlBtn = document.createElement('button');
+            dlBtn.className = 'btn-single-dl';
+            dlBtn.textContent = '다운로드';
+            dlBtn.onclick = () => {
+                const link = document.createElement('a');
+                link.download = `cropped_${item.fileName}`;
+                link.href = item.canvas.toDataURL('image/png');
+                link.click();
+            };
+
+            cardInfo.appendChild(fileName);
+            cardInfo.appendChild(dimBadge);
+            cardInfo.appendChild(dlBtn);
+
+            card.appendChild(canvasBox);
+            card.appendChild(cardInfo);
+
+            galleryGrid.appendChild(card);
+        }
+
+        // JSZip으로 전체 이미지 일괄 다운로드
+        downloadAllBtn.addEventListener('click', () => {
+            const zip = new JSZip();
+
+            processedItems.forEach((item) => {
+                const dataUrl = item.canvas.toDataURL('image/png');
+                const base64Data = dataUrl.replace(/^data:image\/png;base64,/, "");
+                
+                // 확장자 처리
+                const nameParts = item.fileName.split('.');
+                if (nameParts.length > 1) nameParts.pop();
+                const baseName = nameParts.join('.');
+
+                zip.file(`${baseName}_cropped.png`, base64Data, { base64: true });
+            });
+
+            downloadAllBtn.disabled = true;
+            downloadAllBtn.innerHTML = '<span>⏳</span> 압축 파일 생성 중...';
+
+            zip.generateAsync({ type: 'blob' }).then((content) => {
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(content);
+                link.download = 'cropped_images.zip';
+                link.click();
+
+                downloadAllBtn.disabled = false;
+                downloadAllBtn.innerHTML = '<span>📦</span> 전체 ZIP 다운로드';
+            });
+        });
+    </script>
+</body>
+</html>
